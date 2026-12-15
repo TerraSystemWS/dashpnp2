@@ -12,4 +12,4 @@ jobs:
     steps:
       - name: Trigger deployment
         run: |
-          curl -fsS --retry 3 --max-time 30 -X POST http://5.135.59.63:3000/api/deploy/7e960a14584c5f787ff8289db1c39c08dc990fdbf128c0bd
+          curl -fsS --retry 3 --max-time 30 -X POST https://dash.pnp.cv/api/deploy/7e960a14584c5f787ff8289db1c39c08dc990fdbf128c0bd
