@@ -24,12 +24,21 @@ const escapeHtml = (value) =>
 const formatDate = (value) =>
   new Date(value).toLocaleDateString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: TZ });
 
-// Prazo = fim do dia (hora de Cabo Verde, UTC-1 sem horário de verão) da
-// data_fim da edição, para "até dia X" incluir o dia X inteiro.
+// Dia (hora de Cabo Verde, UTC-1 sem horário de verão) de uma data da edição.
+const diaCV = (value) => new Date(value).toLocaleDateString('en-CA', { timeZone: TZ }).split('-').map(Number);
+
+// Prazo = fim do dia de inscricoes_fim, para "até dia X" incluir o dia X inteiro.
 const endOfDay = (dataFim) => {
   if (!dataFim) return null;
-  const [y, m, d] = new Date(dataFim).toLocaleDateString('en-CA', { timeZone: TZ }).split('-').map(Number);
+  const [y, m, d] = diaCV(dataFim);
   return new Date(Date.UTC(y, m - 1, d, 23, 59, 59, 999) + 60 * 60 * 1000);
+};
+
+// Abertura = início do dia de inscricoes_inicio, para "a partir de dia X".
+const startOfDay = (dataInicio) => {
+  if (!dataInicio) return null;
+  const [y, m, d] = diaCV(dataInicio);
+  return new Date(Date.UTC(y, m - 1, d, 0, 0, 0, 0) + 60 * 60 * 1000);
 };
 
 module.exports = createCoreService(UID, ({ strapi }) => ({
@@ -38,7 +47,7 @@ module.exports = createCoreService(UID, ({ strapi }) => ({
   // Edição em que as novas candidaturas entram: a mais recente publicada.
   async edicaoAtual() {
     const [edicao] = await strapi.entityService.findMany(EDICAO_UID, {
-      fields: ['id', 'N_Edicao', 'data_fim'],
+      fields: ['id', 'N_Edicao', 'inscricoes_inicio', 'inscricoes_fim'],
       sort: { N_Edicao: 'desc' },
       publicationState: 'live',
       limit: 1,
@@ -48,10 +57,20 @@ module.exports = createCoreService(UID, ({ strapi }) => ({
 
   // Prazo para submeter e confirmar. Só as candidaturas criadas com este
   // fluxo (requer_confirmacao) têm prazo; é lido sempre da edição, para
-  // acompanhar alterações à data_fim feitas no painel.
+  // acompanhar alterações a inscricoes_fim feitas no painel.
   prazo(entity) {
     if (!entity?.requer_confirmacao) return null;
-    return endOfDay(entity.edicoes?.data_fim);
+    return endOfDay(entity.edicoes?.inscricoes_fim);
+  },
+
+  // Ainda não abriram as candidaturas da edição (antes de inscricoes_inicio).
+  porAbrir(edicao) {
+    const abertura = startOfDay(edicao?.inscricoes_inicio);
+    return !!abertura && abertura > new Date();
+  },
+
+  abertura(edicao) {
+    return startOfDay(edicao?.inscricoes_inicio);
   },
 
   expirada(entity) {
@@ -103,7 +122,7 @@ ${prazo ? `<p>A candidatura tem de ser confirmada até <strong>${prazo}</strong>
       publicationState: 'preview',
       fields: ['id', 'requer_confirmacao'],
       populate: {
-        edicoes: { fields: ['data_fim'] },
+        edicoes: { fields: ['inscricoes_inicio', 'inscricoes_fim'] },
         fileLink: { populate: { ficheiro: { fields: ['id'] } } },
       },
     });

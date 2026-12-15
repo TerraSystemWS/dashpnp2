@@ -25,7 +25,7 @@ const EDITABLE_FIELDS = [
   'data_producao', 'data_divulgacao', 'data_apresentacao_publica',
 ];
 
-const EDICAO_POPULATE = { edicoes: { fields: ['data_fim'] } };
+const EDICAO_POPULATE = { edicoes: { fields: ['inscricoes_inicio', 'inscricoes_fim'] } };
 
 // Descrição da peça: máximo de palavras definido no regulamento.
 const MAX_PALAVRAS_DESCRICAO = 200;
@@ -60,7 +60,7 @@ const loadRole = async (user) => {
   return { ...user, role: full?.role };
 };
 
-// O prazo não é guardado — vem da data_fim da edição (ver service.prazo).
+// O prazo não é guardado — vem da inscricoes_fim da edição (ver service.prazo).
 const withPrazo = (entity) => {
   const { edicoes, requer_confirmacao, confirmacao_token, owner, ...rest } = entity;
   return { ...rest, expira_em: service().prazo(entity)?.toISOString() ?? null };
@@ -190,6 +190,10 @@ module.exports = createCoreController(UID, ({ strapi }) => ({
 
     const edicao = await service().edicaoAtual();
     if (!edicao) return ctx.forbidden('Não há nenhuma edição com candidaturas abertas.');
+    if (service().porAbrir(edicao)) {
+      const dia = service().abertura(edicao).toLocaleDateString('pt-PT', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Atlantic/Cape_Verde' });
+      return ctx.forbidden(`As candidaturas para a ${edicao.N_Edicao}ª edição abrem a ${dia}.`);
+    }
     if (service().expirada({ requer_confirmacao: true, edicoes: edicao })) {
       return ctx.forbidden(`As candidaturas para a ${edicao.N_Edicao}ª edição já terminaram.`);
     }

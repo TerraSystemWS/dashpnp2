@@ -46,11 +46,11 @@
       "repeatable": true,
       "component": "videos.videos"
     },
-    "data_inicio": {
+    "inscricoes_inicio": {
       "type": "datetime",
       "required": true
     },
-    "data_fim": {
+    "inscricoes_fim": {
       "type": "datetime",
       "required": true
     },
