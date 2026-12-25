@@ -17,8 +17,15 @@ const ACCOUNT_ACTIONS = [
   'api::inscricao.inscricao.findOne',
   'api::inscricao.inscricao.ficha',
   'api::inscricao.inscricao.mineList',
-  'api::inscricao.inscricao.mineCreate',
   'api::inscricao.inscricao.mineFindOne',
+  'api::votacao-publica.votacao-publica.me',
+  'api::votacao-publica.votacao-publica.votar',
+];
+
+// Candidatar trabalhos: só concorrentes. Jurados e responsáveis (EME) não, para
+// ninguém avaliar ou aceitar o próprio trabalho.
+const CONCORRENTE_ACTIONS = [
+  'api::inscricao.inscricao.mineCreate',
   'api::inscricao.inscricao.mineUpdate',
   'api::inscricao.inscricao.mineAttachFiles',
   'api::inscricao.inscricao.mineDeleteFile',
@@ -26,8 +33,6 @@ const ACCOUNT_ACTIONS = [
   'api::inscricao.inscricao.mineResend',
   'api::inscricao.inscricao.minePagamento',
   'api::inscricao.inscricao.mineComprovativo',
-  'api::votacao-publica.votacao-publica.me',
-  'api::votacao-publica.votacao-publica.votar',
   'api::chunked-upload.chunked-upload.init',
   'api::chunked-upload.chunked-upload.uploadChunk',
   'api::chunked-upload.chunked-upload.status',
@@ -206,7 +211,7 @@ const configurePermissions = async (strapi) => {
       ...(REVOKED_ACTIONS[role.type] ?? []),
       ...AVALIACAO_REVOKED,
       ...REVOKED_ALL,
-      ...(JURY_ROLES.includes(role.type) ? [] : REVOKED_NON_JURY),
+      ...(JURY_ROLES.includes(role.type) ? CONCORRENTE_ACTIONS : REVOKED_NON_JURY),
       ...(role.type === 'jurado' ? [] : JURADO_ACTIONS),
       ...(role.type === 'responsavel' ? [] : RESPONSAVEL_ACTIONS),
     ];
@@ -219,7 +224,7 @@ const configurePermissions = async (strapi) => {
     }
 
     if (role.type === 'public') continue;
-    const wanted = JURY_ROLES.includes(role.type) ? [...ACCOUNT_ACTIONS, ...JURY_ONLY_ACTIONS, ...PAPEL_ACTIONS[role.type]] : ACCOUNT_ACTIONS;
+    const wanted = JURY_ROLES.includes(role.type) ? [...ACCOUNT_ACTIONS, ...JURY_ONLY_ACTIONS, ...PAPEL_ACTIONS[role.type]] : [...ACCOUNT_ACTIONS, ...CONCORRENTE_ACTIONS];
     const existing = await permQuery.findMany({ where: { role: role.id, action: { $in: wanted } } });
     const have = new Set(existing.map((p) => p.action));
     for (const action of wanted) {
