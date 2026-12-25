@@ -45,13 +45,18 @@ const JURY_ONLY_ACTIONS = [
 ];
 
 // Só jurados avaliam.
-const JURADO_ACTIONS = ['api::avaliacao.avaliacao.create'];
+const JURADO_ACTIONS = ['api::avaliacao.juri.painel', 'api::avaliacao.juri.avaliar', 'api::avaliacao.juri.declararConflito'];
 
 // Só a EME: gestão das candidaturas e nomes dos jurados junto às notas.
 const RESPONSAVEL_ACTIONS = [
   'api::inscricao.gestao.listar',
   'api::inscricao.gestao.detalhe',
   'api::inscricao.gestao.executar',
+  'api::avaliacao.resultados.listar',
+  'api::avaliacao.resultados.atribuir',
+  'api::avaliacao.resultados.retirar',
+  'api::avaliacao.resultados.publicar',
+  'api::avaliacao.resultados.retirarConflito',
   'plugin::users-permissions.user.find',
   'plugin::users-permissions.user.findOne',
 ];
@@ -61,6 +66,7 @@ const PAPEL_ACTIONS = { jurado: JURADO_ACTIONS, responsavel: RESPONSAVEL_ACTIONS
 // Contas e Media Library: ninguém escreve diretamente pela API, em nenhum
 // papel. O site só usa /users/me e as rotas de upload em pedaços.
 const REVOKED_ALL = [
+  'api::avaliacao.avaliacao.create',
   'plugin::users-permissions.user.create',
   'plugin::users-permissions.user.update',
   'plugin::users-permissions.user.destroy',

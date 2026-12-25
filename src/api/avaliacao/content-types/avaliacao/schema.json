@@ -20,8 +20,7 @@
         "Suficiente",
         "Bom",
         "Excelente"
-      ],
-      "required": true
+      ]
     },
     "comentario": {
       "type": "text"
@@ -35,6 +34,30 @@
       "type": "relation",
       "relation": "manyToOne",
       "target": "api::inscricao.inscricao"
+    },
+    "tipo": {
+      "type": "enumeration",
+      "enum": [
+        "categoria",
+        "grande_premio"
+      ],
+      "default": "categoria"
+    },
+    "criterios": {
+      "type": "json"
+    },
+    "pontos": {
+      "type": "integer"
+    },
+    "categoria": {
+      "type": "string"
+    },
+    "chave": {
+      "type": "string",
+      "private": true,
+      "column": {
+        "unique": true
+      }
     }
   }
 }

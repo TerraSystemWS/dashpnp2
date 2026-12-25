@@ -26,8 +26,7 @@
       "type": "string"
     },
     "inscricao_id": {
-      "type": "integer",
-      "required": true
+      "type": "integer"
     },
     "inscricao_titulo": {
       "type": "string"

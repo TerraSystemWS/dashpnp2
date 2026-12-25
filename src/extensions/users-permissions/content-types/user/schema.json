@@ -73,12 +73,6 @@
       "relation": "oneToMany",
       "target": "api::inscricao.inscricao",
       "mappedBy": "owner"
-    },
-    "votacao_publica": {
-      "type": "relation",
-      "relation": "oneToOne",
-      "target": "api::votacao-publica.votacao-publica",
-      "mappedBy": "user"
     }
   }
 }

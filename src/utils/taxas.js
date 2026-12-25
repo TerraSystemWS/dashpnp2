@@ -6,11 +6,12 @@
  * a comparação ignora maiúsculas, acentos e o prefixo "Categoria".
  */
 
+const { chaveCategoria } = require('./criterios');
+
 const TAXAS = {
   'televisao': 15000,
   'radio': 10000,
   'design grafico': 15000,
-  'desgin grafico': 15000, // gralha que esteve no painel
   'internet e redes sociais': 10000,
   'mobile first': 25000,
   'campanha integrada': 35000,
@@ -28,18 +29,8 @@ const TAXAS = {
 const DESCONTO_MIN_TRABALHOS = 5;
 const DESCONTO_PERCENTAGEM = 5;
 
-const normalize = (s) =>
-  String(s ?? '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/\(nova\)/g, '')
-    .replace(/^\s*categoria\s+/, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-
 // null = categoria sem taxa conhecida (a organização confirma o valor).
-const taxaDaCategoria = (categoria) => TAXAS[normalize(categoria)] ?? null;
+const taxaDaCategoria = (categoria) => TAXAS[chaveCategoria(categoria)] ?? null;
 
 const descontoPercentagem = (totalTrabalhos) =>
   totalTrabalhos >= DESCONTO_MIN_TRABALHOS ? DESCONTO_PERCENTAGEM : 0;

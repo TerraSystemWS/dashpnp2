@@ -1,0 +1,47 @@
+{
+  "kind": "collectionType",
+  "collectionName": "distincoes",
+  "info": {
+    "singularName": "distincao",
+    "pluralName": "distincoes",
+    "displayName": "Distinções",
+    "description": "Finalistas, menções honrosas e vencedores. Gerido no site, em Perfil > Resultados."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "edicao": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::edicao.edicao"
+    },
+    "inscricao": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::inscricao.inscricao"
+    },
+    "categoria": {
+      "type": "string"
+    },
+    "tipo": {
+      "type": "enumeration",
+      "enum": [
+        "finalista",
+        "mencao_honrosa",
+        "vencedor",
+        "grande_premio",
+        "premio_publico"
+      ],
+      "required": true
+    },
+    "chave": {
+      "type": "string",
+      "private": true,
+      "column": {
+        "unique": true
+      }
+    }
+  }
+}

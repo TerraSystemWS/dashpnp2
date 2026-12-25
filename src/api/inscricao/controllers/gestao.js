@@ -301,6 +301,10 @@ module.exports = {
       if (missing.length) return ctx.badRequest(`A candidatura está incompleta: ${missing.join(', ')}.`);
     }
 
+    if (acao === 'retirar-aceitacao' && (await strapi.db.query('api::distincao.distincao').count({ where: { inscricao: id } }))) {
+      return ctx.badRequest('Este trabalho tem distinções. Retire-as primeiro em Resultados.');
+    }
+
     const { alvo, email } = await EXECUTAR[acao](entity, { todas: await daEdicao(atual.id), motivo });
     for (const e of alvo) await registar(ctx.state.user, e, acao, motivo);
 

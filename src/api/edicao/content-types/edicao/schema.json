@@ -60,6 +60,12 @@
     "votacao_fim": {
       "type": "datetime"
     },
+    "finalistas_publicados_em": {
+      "type": "datetime"
+    },
+    "resultados_publicados_em": {
+      "type": "datetime"
+    },
     "inscricoes": {
       "type": "relation",
       "relation": "oneToMany",

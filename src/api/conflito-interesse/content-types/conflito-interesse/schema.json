@@ -1,0 +1,40 @@
+{
+  "kind": "collectionType",
+  "collectionName": "conflitos_interesse",
+  "info": {
+    "singularName": "conflito-interesse",
+    "pluralName": "conflitos-interesse",
+    "displayName": "Conflitos de Interesse",
+    "description": "Jurados impedidos de avaliar uma categoria."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "jurado": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "plugin::users-permissions.user"
+    },
+    "edicao": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::edicao.edicao"
+    },
+    "categoria": {
+      "type": "string",
+      "required": true
+    },
+    "motivo": {
+      "type": "text"
+    },
+    "chave": {
+      "type": "string",
+      "private": true,
+      "column": {
+        "unique": true
+      }
+    }
+  }
+}

@@ -67,7 +67,7 @@ module.exports = createCoreService(UID, ({ strapi }) => ({
   // Edição em que as novas candidaturas entram: a mais recente publicada.
   async edicaoAtual() {
     const [edicao] = await strapi.entityService.findMany(EDICAO_UID, {
-      fields: ['id', 'N_Edicao', 'inscricoes_inicio', 'inscricoes_fim', 'votacao_inicio', 'votacao_fim'],
+      fields: ['id', 'N_Edicao', 'inscricoes_inicio', 'inscricoes_fim', 'votacao_inicio', 'votacao_fim', 'finalistas_publicados_em', 'resultados_publicados_em'],
       sort: { N_Edicao: 'desc' },
       publicationState: 'live',
       limit: 1,

@@ -60,20 +60,29 @@ module.exports = createCoreController(UID, ({ strapi }) => ({
       return ctx.forbidden(dia ? `A votação pública abre a ${dia}.` : 'A votação pública ainda não abriu.');
     }
 
-    if (await findUserVote(user, edicao.id)) {
+    const jaVotou = () => {
       ctx.status = 409;
       ctx.body = { data: null, error: { status: 409, name: 'ConflictError', message: 'Só pode votar uma vez por edição.' } };
-      return;
-    }
+    };
+    if (await findUserVote(user, edicao.id)) return jaVotou();
 
-    const vote = await strapi.entityService.create(UID, {
-      data: {
-        nome_completo: user.nome || user.username,
-        email: user.email,
-        user: user.id,
-        inscricoe: inscricaoId,
-      },
-    });
+    // A chave única na base de dados trava dois pedidos simultâneos da mesma conta.
+    const chave = `${edicao.id}:${user.id}`;
+    let vote;
+    try {
+      vote = await strapi.entityService.create(UID, {
+        data: {
+          nome_completo: user.nome || user.username,
+          email: user.email,
+          user: user.id,
+          inscricoe: inscricaoId,
+          chave,
+        },
+      });
+    } catch (err) {
+      if (await strapi.db.query(UID).findOne({ where: { chave } })) return jaVotou();
+      throw err;
+    }
     ctx.body = { data: { id: vote.id, inscricaoId } };
   },
 }));
