@@ -21,6 +21,10 @@ const hashToken = (token) => crypto.createHash('sha256').update(String(token)).d
 const escapeHtml = (value) =>
   String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// Descrição da peça: máximo de palavras definido no regulamento.
+const MAX_PALAVRAS_DESCRICAO = 200;
+const countWords = (text) => String(text ?? '').trim().split(/\s+/).filter(Boolean).length;
+
 const formatDate = (value) =>
   new Date(value).toLocaleDateString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: TZ });
 
@@ -44,10 +48,26 @@ const startOfDay = (dataInicio) => {
 module.exports = createCoreService(UID, ({ strapi }) => ({
   hashToken,
 
+  // Campos obrigatórios para submeter — os mesmos que o formulário marca
+  // como passo concluído.
+  missingFields(entity) {
+    const missing = [];
+    if (!entity.nome_completo) missing.push('Concorrente');
+    if (!entity.responsavel) missing.push('Responsável pela inscrição');
+    if (!entity.categoria) missing.push('Categoria');
+    if (!entity.nome_projeto) missing.push('Título da peça');
+    if (!entity.con_criativo) missing.push('Breve descrição');
+    else if (countWords(entity.con_criativo) > MAX_PALAVRAS_DESCRICAO) missing.push(`Breve descrição (máx. ${MAX_PALAVRAS_DESCRICAO} palavras)`);
+    if (!(entity.meios_divulgacao ?? []).length) missing.push('Meios de divulgação');
+    if (!(entity.equipa ?? []).length) missing.push('Equipa técnica');
+    if (!(entity.fileLink ?? []).length) missing.push('Documentos');
+    return missing;
+  },
+
   // Edição em que as novas candidaturas entram: a mais recente publicada.
   async edicaoAtual() {
     const [edicao] = await strapi.entityService.findMany(EDICAO_UID, {
-      fields: ['id', 'N_Edicao', 'inscricoes_inicio', 'inscricoes_fim'],
+      fields: ['id', 'N_Edicao', 'inscricoes_inicio', 'inscricoes_fim', 'votacao_inicio', 'votacao_fim'],
       sort: { N_Edicao: 'desc' },
       publicationState: 'live',
       limit: 1,
@@ -71,6 +91,21 @@ module.exports = createCoreService(UID, ({ strapi }) => ({
 
   abertura(edicao) {
     return startOfDay(edicao?.inscricoes_inicio);
+  },
+
+  // Votação pública: de votacao_inicio a votacao_fim (dias inteiros). Sem
+  // data de início não abre; sem data de fim fica aberta até à edição seguinte.
+  votacaoEstado(edicao) {
+    const inicio = startOfDay(edicao?.votacao_inicio);
+    const fim = endOfDay(edicao?.votacao_fim);
+    const agora = new Date();
+    if (!inicio || inicio > agora) return 'por_abrir';
+    if (fim && fim < agora) return 'encerrada';
+    return 'aberta';
+  },
+
+  votacaoAbertura(edicao) {
+    return startOfDay(edicao?.votacao_inicio);
   },
 
   expirada(entity) {
@@ -100,7 +135,7 @@ module.exports = createCoreService(UID, ({ strapi }) => ({
 <p>Para concluir, confirme a candidatura e a seguinte declaração de responsabilidade:</p>
 <blockquote>Declaro que o trabalho submetido respeita as normas legais e éticas vigentes em Cabo Verde e aceito integralmente o <a href="${clientUrl}/regulamentos">regulamento</a> do Prémio Nacional de Publicidade PALMEIRA.</blockquote>
 <p><a href="${link}">Confirmar candidatura</a></p>
-${prazo ? `<p>A candidatura tem de ser confirmada até <strong>${prazo}</strong>; caso contrário será eliminada.</p>` : ''}
+${prazo ? `<p>A candidatura tem de ser confirmada até <strong>${prazo}</strong>; ${entity.correcao_pedida_em ? 'depois disso já não poderá ser corrigida' : 'caso contrário será eliminada'}.</p>` : ''}
 <p>Se não submeteu esta candidatura, ignore este email.</p>
 <p>Prémio Nacional de Publicidade</p>`;
 
@@ -113,12 +148,26 @@ ${prazo ? `<p>A candidatura tem de ser confirmada até <strong>${prazo}</strong>
     });
   },
 
+  // Aviso da organização ao concorrente (correção, comprovativo recusado…).
+  async sendAviso(email, { assunto, texto, link }) {
+    const clientUrl = (process.env.CLIENT_URL || '').replace(/\/$/, '');
+    const paragrafos = texto.map((t) => `<p>${escapeHtml(t).replace(/\n/g, '<br>')}</p>`).join('\n');
+    await strapi.plugin('email').service('email').send({
+      to: email,
+      from: process.env.SMTP_FROM ? `Prémio Nacional de Publicidade <${process.env.SMTP_FROM}>` : undefined,
+      replyTo: process.env.SMTP_REPLYTO || undefined,
+      subject: `${assunto} — Prémio Nacional de Publicidade`,
+      html: `<p>Olá,</p>\n${paragrafos}\n<p><a href="${clientUrl}${link[0]}">${escapeHtml(link[1])}</a></p>\n<p>Prémio Nacional de Publicidade</p>`,
+    });
+  },
+
   // Apaga as candidaturas não confirmadas depois do fim do período de
   // candidaturas da edição, com os ficheiros que carregaram. As antigas
-  // (sem requer_confirmacao) nunca são tocadas.
+  // (sem requer_confirmacao) nunca são tocadas, nem as que a organização
+  // mandou corrigir: essas já podem estar pagas, é a organização que decide.
   async cleanupExpired() {
     const pending = await strapi.entityService.findMany(UID, {
-      filters: { requer_confirmacao: true, confirmada_em: { $null: true } },
+      filters: { requer_confirmacao: true, confirmada_em: { $null: true }, correcao_pedida_em: { $null: true } },
       publicationState: 'preview',
       fields: ['id', 'requer_confirmacao'],
       populate: {

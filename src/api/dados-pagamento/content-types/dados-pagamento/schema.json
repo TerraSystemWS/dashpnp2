@@ -1,0 +1,37 @@
+{
+  "kind": "singleType",
+  "collectionName": "dados_pagamentos",
+  "info": {
+    "singularName": "dados-pagamento",
+    "pluralName": "dados-pagamentos",
+    "displayName": "Dados de Pagamento",
+    "description": "Conta bancária mostrada aos concorrentes para pagarem a taxa de inscrição"
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "titular": {
+      "type": "string"
+    },
+    "banco": {
+      "type": "string"
+    },
+    "conta": {
+      "type": "string"
+    },
+    "nib": {
+      "type": "string"
+    },
+    "iban": {
+      "type": "string"
+    },
+    "swift": {
+      "type": "string"
+    },
+    "instrucoes": {
+      "type": "text"
+    }
+  }
+}

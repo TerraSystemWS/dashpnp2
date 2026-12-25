@@ -124,7 +124,33 @@ const cleanupStaleUploads = async () => {
   );
 };
 
+const FILE_UID = 'plugin::upload.file';
+
+// Regista quem carregou o ficheiro, para só essa conta o poder associar a
+// uma candidatura (os ids são sequenciais e fáceis de adivinhar).
+const markUploader = async (files, userId) => {
+  for (const file of files) {
+    // eslint-disable-next-line no-await-in-loop
+    await strapi.db.query(FILE_UID).update({
+      where: { id: file.id },
+      data: { provider_metadata: { ...(file.provider_metadata ?? {}), uploadedBy: userId } },
+    });
+  }
+};
+
+// Devolve os ficheiros se TODOS foram carregados por este utilizador e ainda
+// não estão ligados a nada; caso contrário, null.
+const findOwnUnattachedFiles = async (fileIds, userId) => {
+  const ids = [...new Set(fileIds)];
+  const files = await strapi.db.query(FILE_UID).findMany({ where: { id: { $in: ids } }, populate: { related: true } });
+  const ok = files.length === ids.length
+    && files.every((f) => f.provider_metadata?.uploadedBy === userId && !(f.related ?? []).length);
+  return ok ? files : null;
+};
+
 module.exports = {
+  markUploader,
+  findOwnUnattachedFiles,
   MAX_TOTAL_CHUNKS,
   STALE_UPLOAD_MAX_AGE_MS,
   isValidUploadId,

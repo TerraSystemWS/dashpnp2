@@ -121,6 +121,10 @@ module.exports = {
           },
         });
 
+      // Sem sessão = página de upload do painel; esses ficheiros não têm dono
+      // e por isso não podem ser associados a candidaturas.
+      if (ctx.state.user) await svc.markUploader(uploadedFiles, ctx.state.user.id);
+
       ctx.body = uploadedFiles;
     } catch (error) {
       strapi.log.error('Erro ao concluir upload em chunks:', error);

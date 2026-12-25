@@ -3,36 +3,47 @@
 /**
  * avaliacao controller
  *
- * Só júri avalia, sempre em nome da própria sessão (nunca do user_id que
+ * Cada jurado só lê as suas avaliações; a organização lê todas, mas não
+ * avalia. Só júri avalia, sempre em nome da própria sessão (nunca do user_id que
  * vem no pedido), uma vez por inscrição, e só inscrições publicadas da
  * edição atual — as edições anteriores estão encerradas.
  */
 
 const { createCoreController } = require('@strapi/strapi').factories;
+const { JURADO, RESPONSAVEL, papelDe } = require('../../../utils/papeis');
 
 const UID = 'api::avaliacao.avaliacao';
 const INSCRICAO_UID = 'api::inscricao.inscricao';
-const JURY_ROLES = ['jurado', 'responsavel'];
 // Valores do enum do schema; 'insuficiente' (minúscula) é a nota 1 e
 // 'Insuficiente' a nota 2 — é assim que a página do júri as distingue.
 const NOTAS = ['insuficiente', 'Insuficiente', 'Suficiente', 'Bom', 'Excelente'];
 
-const isJury = async (user) => {
-  if (!user) return false;
-  let type = user.role?.type;
-  if (!type) {
-    const full = await strapi.entityService.findOne('plugin::users-permissions.user', user.id, {
-      populate: { role: { fields: ['type'] } },
-    });
-    type = full?.role?.type;
-  }
-  return !!type && JURY_ROLES.includes(type.toLowerCase());
-};
-
 module.exports = createCoreController(UID, ({ strapi }) => ({
+  async find(ctx) {
+    const papel = await papelDe(ctx.state.user);
+    if (papel === RESPONSAVEL) return super.find(ctx);
+    if (papel !== JURADO) return ctx.forbidden();
+
+    await this.validateQuery(ctx);
+    const query = await this.sanitizeQuery(ctx);
+    const { results, pagination } = await strapi.service(UID).find({
+      ...query,
+      filters: { $and: [query.filters ?? {}, { user_id: { id: ctx.state.user.id } }] },
+    });
+    return this.transformResponse(await this.sanitizeOutput(results, ctx), { pagination });
+  },
+
+  async findOne(ctx) {
+    const papel = await papelDe(ctx.state.user);
+    if (papel === RESPONSAVEL) return super.findOne(ctx);
+    if (papel !== JURADO) return ctx.forbidden();
+    const minha = await strapi.db.query(UID).findOne({ where: { id: ctx.params.id, user_id: ctx.state.user.id } });
+    return minha ? super.findOne(ctx) : ctx.notFound();
+  },
+
   async create(ctx) {
     const { user } = ctx.state;
-    if (!(await isJury(user))) return ctx.forbidden('Só o júri pode avaliar.');
+    if ((await papelDe(user)) !== JURADO) return ctx.forbidden('Só o júri pode avaliar.');
 
     const data = ctx.request.body?.data ?? {};
     const inscricaoId = Number(data.inscricoe);

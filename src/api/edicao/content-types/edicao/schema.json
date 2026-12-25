@@ -54,11 +54,18 @@
       "type": "datetime",
       "required": true
     },
+    "votacao_inicio": {
+      "type": "datetime"
+    },
+    "votacao_fim": {
+      "type": "datetime"
+    },
     "inscricoes": {
       "type": "relation",
       "relation": "oneToMany",
       "target": "api::inscricao.inscricao",
-      "mappedBy": "edicoes"
+      "mappedBy": "edicoes",
+      "private": true
     }
   }
 }

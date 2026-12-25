@@ -11,9 +11,10 @@
 
 const crypto = require('crypto');
 const { createCoreController } = require('@strapi/strapi').factories;
+const { taxaDaCategoria, descontoPercentagem, comDesconto, calcularTotal } = require('../../../utils/taxas');
+const { JURADO, RESPONSAVEL, papelDe } = require('../../../utils/papeis');
 
 const UID = 'api::inscricao.inscricao';
-const JURY_ROLES = ['jurado', 'responsavel'];
 
 // Campos que o candidato pode editar (os três passos do formulário).
 // email/owner/url/code/publishedAt nunca vêm do cliente.
@@ -26,10 +27,6 @@ const EDITABLE_FIELDS = [
 ];
 
 const EDICAO_POPULATE = { edicoes: { fields: ['inscricoes_inicio', 'inscricoes_fim'] } };
-
-// Descrição da peça: máximo de palavras definido no regulamento.
-const MAX_PALAVRAS_DESCRICAO = 200;
-const countWords = (text) => String(text ?? '').trim().split(/\s+/).filter(Boolean).length;
 
 // Listas vindas do cliente: só strings curtas, sem campos extra.
 const cleanStr = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -49,20 +46,12 @@ const FILE_POPULATE = {
   fileLink: { populate: { ficheiro: { fields: ['id', 'name', 'hash', 'ext', 'mime', 'url'] } } },
 };
 
-const isJury = (user) => !!user?.role?.type && JURY_ROLES.includes(user.role.type.toLowerCase());
-
-// O `role` não vem sempre populado em ctx.state.user — vai buscá-lo se faltar.
-const loadRole = async (user) => {
-  if (!user || user.role?.type) return user;
-  const full = await strapi.entityService.findOne('plugin::users-permissions.user', user.id, {
-    populate: { role: { fields: ['type'] } },
-  });
-  return { ...user, role: full?.role };
-};
+// Júri e organização veem a ficha completa e os documentos privados.
+const isReservado = (papel) => papel === JURADO || papel === RESPONSAVEL;
 
 // O prazo não é guardado — vem da inscricoes_fim da edição (ver service.prazo).
 const withPrazo = (entity) => {
-  const { edicoes, requer_confirmacao, confirmacao_token, owner, ...rest } = entity;
+  const { edicoes, requer_confirmacao, confirmacao_token, owner, taxa_paga, valor_pago, valor_comprovativo, ...rest } = entity;
   return { ...rest, expira_em: service().prazo(entity)?.toISOString() ?? null };
 };
 
@@ -99,26 +88,40 @@ const stripPrivateFiles = (item) => {
 const lockedReason = (entity) => {
   if (entity.publishedAt) return 'A candidatura já foi aceite e não pode ser alterada.';
   if (entity.submetida_em) return 'A candidatura já foi submetida e não pode ser alterada.';
+  if (service().expirada(entity)) return 'O prazo de candidaturas desta edição terminou.';
   return null;
 };
 
-// Campos obrigatórios para submeter — os mesmos que o formulário marca
-// como passo concluído.
-const missingFields = (entity) => {
-  const missing = [];
-  if (!entity.nome_completo) missing.push('Concorrente');
-  if (!entity.responsavel) missing.push('Responsável pela inscrição');
-  if (!entity.categoria) missing.push('Categoria');
-  if (!entity.nome_projeto) missing.push('Título da peça');
-  if (!entity.con_criativo) missing.push('Breve descrição');
-  else if (countWords(entity.con_criativo) > MAX_PALAVRAS_DESCRICAO) missing.push(`Breve descrição (máx. ${MAX_PALAVRAS_DESCRICAO} palavras)`);
-  if (!(entity.meios_divulgacao ?? []).length) missing.push('Meios de divulgação');
-  if (!(entity.equipa ?? []).length) missing.push('Equipa técnica');
-  if (!(entity.fileLink ?? []).length) missing.push('Documentos');
-  return missing;
-};
-
 const service = () => strapi.service(UID);
+const uploads = () => strapi.service('api::chunked-upload.chunked-upload');
+
+// Candidaturas confirmadas do utilizador na edição atual, com a taxa e o
+// estado do pagamento. Só se paga depois de confirmar: as não confirmadas
+// são eliminadas no fim do prazo.
+// Em correção também conta: já tinha sido confirmada e mantém o pagamento e o
+// lugar no desconto por quantidade.
+const JA_CONFIRMADA = { $or: [{ confirmada_em: { $notNull: true } }, { correcao_pedida_em: { $notNull: true } }] };
+const candidaturasAPagar = async (user, edicao) => {
+  const entities = await strapi.entityService.findMany(UID, {
+    filters: { owner: { id: user.id }, edicoes: { id: edicao.id }, ...JA_CONFIRMADA },
+    fields: ['id', 'url', 'nome_projeto', 'categoria', 'pagamento_estado', 'pagamento_motivo'],
+    publicationState: 'preview',
+    sort: { createdAt: 'asc' },
+  });
+  return entities.map((e) => {
+    const taxa = taxaDaCategoria(e.categoria);
+    return {
+      id: e.id,
+      url: e.url,
+      nome_projeto: e.nome_projeto,
+      categoria: e.categoria,
+      taxa,
+      // Quem já pagou não passa a isento se uma correção mudar a categoria.
+      estado: taxa === 0 && (e.pagamento_estado ?? 'pendente') === 'pendente' ? 'isento' : e.pagamento_estado ?? 'pendente',
+      motivo: e.pagamento_estado === 'pendente' ? e.pagamento_motivo : null,
+    };
+  });
+};
 
 // Grande Prémio Palmeira e Prémio Público são atribuídos pelo júri/público
 // entre os concorrentes — não são categorias em que se possa inscrever.
@@ -138,45 +141,41 @@ const findMine = async (ctx, populate = EDICAO_POPULATE) => {
 };
 
 module.exports = createCoreController(UID, ({ strapi }) => ({
-  // Público só vê inscrições publicadas. Sem isto, `publicationState=preview`
+  // Só inscrições publicadas, para todos (a organização usa /gestao). Sem isto, `publicationState=preview`
   // na query expunha os rascunhos a qualquer pessoa.
   async find(ctx) {
-    const user = await loadRole(ctx.state.user);
-    if (isJury(user)) return super.find(ctx);
-
     ctx.query = { ...ctx.query, publicationState: 'live' };
+    if (isReservado(await papelDe(ctx.state.user))) return super.find(ctx);
+
     const res = await super.find(ctx);
     (res?.data ?? []).forEach(stripPrivateFiles);
     return res;
   },
 
-  // O findOne core devolve rascunhos por ID — só júri pode ver não publicadas.
+  // O findOne core devolve rascunhos por ID — aqui só as publicadas.
   async findOne(ctx) {
-    const user = await loadRole(ctx.state.user);
-    if (isJury(user)) return super.findOne(ctx);
-
     const entity = await strapi.entityService.findOne(UID, ctx.params.id, { fields: ['publishedAt'] });
     if (!entity || !entity.publishedAt) return ctx.notFound();
     const res = await super.findOne(ctx);
-    stripPrivateFiles(res?.data);
+    if (!isReservado(await papelDe(ctx.state.user))) stripPrivateFiles(res?.data);
     return res;
   },
 
-  // Dados de contacto do candidato (campos privados) — só para o júri.
+  // Dados de contacto do candidato (campos privados) dos trabalhos aceites — só
+  // para o júri e a organização.
   async ficha(ctx) {
-    const user = await loadRole(ctx.state.user);
-    if (!isJury(user)) return ctx.forbidden();
+    if (!isReservado(await papelDe(ctx.state.user))) return ctx.forbidden();
     const entity = await strapi.entityService.findOne(UID, ctx.params.id, {
-      fields: ['nome_completo', 'responsavel', 'NIF', 'email', 'sede', 'telefone'],
+      fields: ['nome_completo', 'responsavel', 'NIF', 'email', 'sede', 'telefone', 'publishedAt'],
     });
-    if (!entity) return ctx.notFound();
+    if (!entity?.publishedAt) return ctx.notFound();
     ctx.body = { data: entity };
   },
 
   async mineList(ctx) {
     const entities = await strapi.entityService.findMany(UID, {
       filters: { owner: { id: ctx.state.user.id } },
-      fields: ['url', 'nome_projeto', 'categoria', 'publishedAt', 'createdAt', 'updatedAt', 'submetida_em', 'confirmada_em', 'requer_confirmacao'],
+      fields: ['url', 'nome_projeto', 'categoria', 'publishedAt', 'createdAt', 'updatedAt', 'submetida_em', 'confirmada_em', 'requer_confirmacao', 'pagamento_estado', 'correcao_pedida_em'],
       populate: EDICAO_POPULATE,
       publicationState: 'preview',
       sort: { createdAt: 'desc' },
@@ -251,10 +250,8 @@ module.exports = createCoreController(UID, ({ strapi }) => ({
     if (!Array.isArray(fileIds) || fileIds.length === 0 || !fileIds.every(Number.isInteger)) {
       return ctx.badRequest('fileIds inválido.');
     }
-    const files = await strapi.entityService.findMany('plugin::upload.file', {
-      filters: { id: { $in: fileIds } },
-      fields: ['id', 'name'],
-    });
+    const files = await uploads().findOwnUnattachedFiles(fileIds, ctx.state.user.id);
+    if (!files) return ctx.forbidden('Só pode associar ficheiros que carregou.');
 
     const fileLink = [
       ...(entity.fileLink ?? []).map((f) => ({ titulo: f.titulo, publico: f.publico, ficheiro: f.ficheiro?.id ?? null })),
@@ -298,7 +295,7 @@ module.exports = createCoreController(UID, ({ strapi }) => ({
       return ctx.forbidden('O prazo de candidaturas desta edição terminou.');
     }
 
-    const missing = missingFields(entity);
+    const missing = service().missingFields(entity);
     if (missing.length) return ctx.badRequest('Faltam campos obrigatórios.', { missing });
 
     const { token, hash } = service().newConfirmationToken();
@@ -328,6 +325,63 @@ module.exports = createCoreController(UID, ({ strapi }) => ({
       return ctx.internalServerError('Não foi possível enviar o email.');
     }
     ctx.body = { data: { ok: true } };
+  },
+
+  // Página de pagamento: o que falta pagar e para que conta transferir.
+  async minePagamento(ctx) {
+    const { user } = ctx.state;
+    const edicao = await service().edicaoAtual();
+    const candidaturas = edicao ? await candidaturasAPagar(user, edicao) : [];
+    const porPagar = candidaturas.filter((c) => c.estado === 'pendente');
+    const conta = await strapi.entityService.findMany('api::dados-pagamento.dados-pagamento', {
+      fields: ['titular', 'banco', 'conta', 'nib', 'iban', 'swift', 'instrucoes'],
+    });
+    ctx.body = {
+      data: {
+        edicao: edicao?.N_Edicao ?? null,
+        // Vai no descritivo da transferência, para a organização a identificar.
+        referencia: edicao ? `PNP${edicao.N_Edicao}-${user.id}` : null,
+        candidaturas,
+        ...calcularTotal(porPagar.map((c) => c.taxa), candidaturas.length),
+        conta: conta ?? null,
+      },
+    };
+  },
+
+  // Uma transferência cobre todas as candidaturas por pagar. Quem marca como
+  // "pago" é a organização, no painel, depois de ver o dinheiro na conta.
+  async mineComprovativo(ctx) {
+    const { user } = ctx.state;
+    const fileId = ctx.request.body?.fileId;
+    if (!Number.isInteger(fileId)) return ctx.badRequest('fileId inválido.');
+
+    const files = await uploads().findOwnUnattachedFiles([fileId], user.id);
+    if (!files) return ctx.forbidden('Só pode associar ficheiros que carregou.');
+    if (!/^image\/(png|jpeg)$|^application\/pdf$/.test(files[0].mime)) {
+      return ctx.badRequest('O comprovativo tem de ser PDF, PNG ou JPG.');
+    }
+
+    const edicao = await service().edicaoAtual();
+    const candidaturas = edicao ? await candidaturasAPagar(user, edicao) : [];
+    const porPagar = candidaturas.filter((c) => c.estado === 'pendente');
+    if (!porPagar.length) return ctx.badRequest('Não tem candidaturas por pagar.');
+
+    const percentagem = descontoPercentagem(candidaturas.length);
+    for (const { id, taxa } of porPagar) {
+      await strapi.entityService.update(UID, id, {
+        data: {
+          comprovativo: fileId,
+          comprovativo_em: new Date(),
+          pagamento_estado: 'em_verificacao',
+          pagamento_motivo: null,
+          // O que foi pedido ao concorrente por este trabalho (taxa e valor já
+          // com desconto), para detetar uma mudança de categoria posterior.
+          taxa_paga: taxa,
+          valor_comprovativo: taxa === null ? null : comDesconto(taxa, percentagem),
+        },
+      });
+    }
+    ctx.body = { data: { atualizadas: porPagar.length } };
   },
 
   // Link do email (via página do site). POST de propósito: os scanners de

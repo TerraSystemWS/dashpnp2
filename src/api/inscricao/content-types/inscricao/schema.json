@@ -131,6 +131,54 @@
       "type": "boolean",
       "default": false,
       "private": true
+    },
+    "pagamento_estado": {
+      "type": "enumeration",
+      "enum": [
+        "pendente",
+        "em_verificacao",
+        "pago"
+      ],
+      "default": "pendente",
+      "private": true
+    },
+    "comprovativo": {
+      "type": "media",
+      "multiple": false,
+      "required": false,
+      "private": true,
+      "allowedTypes": [
+        "images",
+        "files"
+      ]
+    },
+    "comprovativo_em": {
+      "type": "datetime",
+      "private": true
+    },
+    "valor_comprovativo": {
+      "type": "integer",
+      "private": true
+    },
+    "taxa_paga": {
+      "type": "integer",
+      "private": true
+    },
+    "valor_pago": {
+      "type": "integer",
+      "private": true
+    },
+    "pagamento_motivo": {
+      "type": "text",
+      "private": true
+    },
+    "correcao_nota": {
+      "type": "text",
+      "private": true
+    },
+    "correcao_pedida_em": {
+      "type": "datetime",
+      "private": true
     }
   }
 }

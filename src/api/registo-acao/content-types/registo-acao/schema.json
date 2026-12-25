@@ -1,0 +1,36 @@
+{
+  "kind": "collectionType",
+  "collectionName": "registo_acoes",
+  "info": {
+    "singularName": "registo-acao",
+    "pluralName": "registo-acoes",
+    "displayName": "Registo de Ações",
+    "description": "O que a organização fez a cada candidatura, quem e quando. Escrito pelo sistema; não editar."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "acao": {
+      "type": "string",
+      "required": true
+    },
+    "motivo": {
+      "type": "text"
+    },
+    "autor_nome": {
+      "type": "string"
+    },
+    "autor_email": {
+      "type": "string"
+    },
+    "inscricao_id": {
+      "type": "integer",
+      "required": true
+    },
+    "inscricao_titulo": {
+      "type": "string"
+    }
+  }
+}

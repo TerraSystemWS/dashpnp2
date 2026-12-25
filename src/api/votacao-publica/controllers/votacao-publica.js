@@ -51,6 +51,14 @@ module.exports = createCoreController(UID, ({ strapi }) => ({
     if (!edicao || inscricao.edicoes?.id !== edicao.id) {
       return ctx.forbidden('A votação desta edição está encerrada.');
     }
+    const inscricaoService = strapi.service(INSCRICAO_UID);
+    const estado = inscricaoService.votacaoEstado(edicao);
+    if (estado === 'encerrada') return ctx.forbidden('A votação desta edição está encerrada.');
+    if (estado === 'por_abrir') {
+      const abertura = inscricaoService.votacaoAbertura(edicao);
+      const dia = abertura?.toLocaleDateString('pt-PT', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Atlantic/Cape_Verde' });
+      return ctx.forbidden(dia ? `A votação pública abre a ${dia}.` : 'A votação pública ainda não abriu.');
+    }
 
     if (await findUserVote(user, edicao.id)) {
       ctx.status = 409;

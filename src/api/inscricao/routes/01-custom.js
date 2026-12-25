@@ -11,6 +11,9 @@ module.exports = {
     { method: 'GET', path: '/inscricoes/mine', handler: 'inscricao.mineList' },
     { method: 'POST', path: '/inscricoes/mine', handler: 'inscricao.mineCreate' },
     { method: 'POST', path: '/inscricoes/confirmar', handler: 'inscricao.confirmar', config: { auth: false } },
+    // Antes de /mine/:url, para "pagamento" não ser lido como um url.
+    { method: 'GET', path: '/inscricoes/mine/pagamento', handler: 'inscricao.minePagamento' },
+    { method: 'POST', path: '/inscricoes/mine/pagamento/comprovativo', handler: 'inscricao.mineComprovativo' },
     { method: 'GET', path: '/inscricoes/mine/:url', handler: 'inscricao.mineFindOne' },
     { method: 'POST', path: '/inscricoes/mine/:url/submeter', handler: 'inscricao.mineSubmit' },
     { method: 'POST', path: '/inscricoes/mine/:url/reenviar', handler: 'inscricao.mineResend' },

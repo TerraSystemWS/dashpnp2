@@ -24,6 +24,8 @@ const ACCOUNT_ACTIONS = [
   'api::inscricao.inscricao.mineDeleteFile',
   'api::inscricao.inscricao.mineSubmit',
   'api::inscricao.inscricao.mineResend',
+  'api::inscricao.inscricao.minePagamento',
+  'api::inscricao.inscricao.mineComprovativo',
   'api::votacao-publica.votacao-publica.me',
   'api::votacao-publica.votacao-publica.votar',
   'api::chunked-upload.chunked-upload.init',
@@ -32,8 +34,51 @@ const ACCOUNT_ACTIONS = [
   'api::chunked-upload.chunked-upload.complete',
 ];
 
-// Leitura dos votos (contagem na página de resultados) — só júri.
-const JURY_ONLY_ACTIONS = ['api::votacao-publica.votacao-publica.find'];
+// Área reservada, comum a jurados e responsáveis (EME): sessão, contagem dos
+// votos e leitura das avaliações (o controller limita cada jurado às suas).
+const JURY_ONLY_ACTIONS = [
+  'plugin::users-permissions.user.me',
+  'plugin::users-permissions.role.find',
+  'plugin::users-permissions.auth.changePassword',
+  'api::votacao-publica.votacao-publica.find',
+  'api::avaliacao.avaliacao.find',
+];
+
+// Só jurados avaliam.
+const JURADO_ACTIONS = ['api::avaliacao.avaliacao.create'];
+
+// Só a EME: gestão das candidaturas e nomes dos jurados junto às notas.
+const RESPONSAVEL_ACTIONS = [
+  'api::inscricao.gestao.listar',
+  'api::inscricao.gestao.detalhe',
+  'api::inscricao.gestao.executar',
+  'plugin::users-permissions.user.find',
+  'plugin::users-permissions.user.findOne',
+];
+
+const PAPEL_ACTIONS = { jurado: JURADO_ACTIONS, responsavel: RESPONSAVEL_ACTIONS };
+
+// Contas e Media Library: ninguém escreve diretamente pela API, em nenhum
+// papel. O site só usa /users/me e as rotas de upload em pedaços.
+const REVOKED_ALL = [
+  'plugin::users-permissions.user.create',
+  'plugin::users-permissions.user.update',
+  'plugin::users-permissions.user.destroy',
+  'plugin::upload.content-api.find',
+  'plugin::upload.content-api.findOne',
+  'plugin::upload.content-api.upload',
+  'plugin::upload.content-api.destroy',
+  'api::dados-pagamento.dados-pagamento.find',
+  'api::dados-pagamento.dados-pagamento.update',
+  'api::dados-pagamento.dados-pagamento.delete',
+];
+
+// Votos (têm o nome de quem votou) — só jurados e responsáveis.
+const REVOKED_NON_JURY = [
+  'plugin::users-permissions.user.count',
+  'api::votacao-publica.votacao-publica.find',
+  'api::votacao-publica.votacao-publica.findOne',
+];
 
 // Escrita direta nas inscrições/votos deixa de ser possível sem passar
 // pelas rotas com dono.
@@ -142,10 +187,23 @@ const configurePermissions = async (strapi) => {
   const roleQuery = strapi.query('plugin::users-permissions.role');
   const permQuery = strapi.query('plugin::users-permissions.permission');
 
+  if (!(await roleQuery.findOne({ where: { type: 'responsavel' } }))) {
+    await roleQuery.create({
+      data: { name: 'Responsável', type: 'responsavel', description: 'Pessoal da EME: gere candidaturas e pagamentos no site.' },
+    });
+  }
+
   const roles = await roleQuery.findMany({ where: { type: { $in: ['public', 'authenticated', ...JURY_ROLES] } } });
 
   for (const role of roles) {
-    const revoked = [...(REVOKED_ACTIONS[role.type] ?? []), ...AVALIACAO_REVOKED];
+    const revoked = [
+      ...(REVOKED_ACTIONS[role.type] ?? []),
+      ...AVALIACAO_REVOKED,
+      ...REVOKED_ALL,
+      ...(JURY_ROLES.includes(role.type) ? [] : REVOKED_NON_JURY),
+      ...(role.type === 'jurado' ? [] : JURADO_ACTIONS),
+      ...(role.type === 'responsavel' ? [] : RESPONSAVEL_ACTIONS),
+    ];
     if (revoked.length) {
       // deleteMany não aceita filtros por relação — resolve os ids primeiro.
       const toRevoke = await permQuery.findMany({ where: { role: role.id, action: { $in: revoked } }, select: ['id'] });
@@ -155,7 +213,7 @@ const configurePermissions = async (strapi) => {
     }
 
     if (role.type === 'public') continue;
-    const wanted = JURY_ROLES.includes(role.type) ? [...ACCOUNT_ACTIONS, ...JURY_ONLY_ACTIONS] : ACCOUNT_ACTIONS;
+    const wanted = JURY_ROLES.includes(role.type) ? [...ACCOUNT_ACTIONS, ...JURY_ONLY_ACTIONS, ...PAPEL_ACTIONS[role.type]] : ACCOUNT_ACTIONS;
     const existing = await permQuery.findMany({ where: { role: role.id, action: { $in: wanted } } });
     const have = new Set(existing.map((p) => p.action));
     for (const action of wanted) {
