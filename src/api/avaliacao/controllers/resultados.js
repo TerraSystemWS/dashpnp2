@@ -145,6 +145,14 @@ module.exports = {
     const edicao = await edicaoAtual();
     if (!edicao) return ctx.notFound('Edição não encontrada.');
     if (publicar) {
+      // Só no fim da edição: antes disso, publicar influenciava a votação.
+      if (strapi.service(INSCRICAO_UID).votacaoEstado(edicao) !== 'encerrada') {
+        return ctx.badRequest(
+          edicao.votacao_fim
+            ? 'Só se pode publicar depois de a votação pública encerrar.'
+            : 'Só se pode publicar depois de a votação pública encerrar. Falta definir a data de fim da votação na edição.'
+        );
+      }
       const distincoes = await apuramento().distincoes(edicao.id);
       if (!distincoes.some((d) => campoDe(d.tipo) === CAMPO[fase])) return ctx.badRequest('Ainda não há nada para publicar.');
     }
