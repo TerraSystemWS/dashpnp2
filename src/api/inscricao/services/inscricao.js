@@ -10,6 +10,8 @@
 const crypto = require('crypto');
 const { createCoreService } = require('@strapi/strapi').factories;
 
+const { taxaDaCategoria } = require('../../../utils/taxas');
+
 const UID = 'api::inscricao.inscricao';
 
 const EDICAO_UID = 'api::edicao.edicao';
@@ -136,6 +138,7 @@ module.exports = createCoreService(UID, ({ strapi }) => ({
 <blockquote>Declaro que o trabalho submetido respeita as normas legais e éticas vigentes em Cabo Verde e aceito integralmente o <a href="${clientUrl}/regulamentos">regulamento</a> do Prémio Nacional de Publicidade PALMEIRA.</blockquote>
 <p><a href="${link}">Confirmar candidatura</a></p>
 ${prazo ? `<p>A candidatura tem de ser confirmada até <strong>${prazo}</strong>; ${entity.correcao_pedida_em ? 'depois disso já não poderá ser corrigida' : 'caso contrário será eliminada'}.</p>` : ''}
+${taxaDaCategoria(entity.categoria) === 0 ? '' : `<p>A inscrição só é válida depois de a organização confirmar o pagamento da taxa. Depois de confirmar a candidatura, veja os dados bancários e envie o comprovativo na <a href="${clientUrl}/inscricao/pagamento">página de pagamento</a>.</p>`}
 <p>Se não submeteu esta candidatura, ignore este email.</p>
 <p>Prémio Nacional de Publicidade</p>`;
 
